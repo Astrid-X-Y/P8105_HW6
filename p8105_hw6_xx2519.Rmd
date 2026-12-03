@@ -143,3 +143,146 @@ city_plot =
 city_plot
 ```
 Most cities have an estimated OR below 1, which means after adjusting for victim age and race, homicides involving male victims generally have lower odds of being solved than those involving female victims. Albuquerque has the highest estimated OR, while New York has the lowest. Although some cities have estimated ORs above 1, their 95% CIs still include 1.
+
+# Q2
+
+## Sample quantities estimates
+```{r}
+# Data and cleaning
+data("weather_df")
+
+boot_straps =
+  weather_df |>
+  modelr::bootstrap(n = 5000)
+
+boot_straps
+
+boot_results =
+  boot_straps |>
+  mutate(
+    models = map(strap, \(df) lm(tmax ~ tmin + prcp, data = df)))
+
+# R Square
+boot_r2 =
+  boot_results |>
+  mutate(results = map(models, broom::glance))
+
+boot_r2 =
+  boot_r2 |>
+  unnest(results)
+
+boot_r2
+
+# Coefficients
+boot_beta =
+  boot_results |>
+  mutate(results = map(models, broom::tidy))
+
+boot_beta =
+  boot_beta |>
+  unnest(results)
+
+boot_beta =
+  boot_beta |>
+  filter(term %in% c("tmin", "prcp"))
+
+# Select variables to limit pivot range and reshape data
+boot_beta =
+  boot_beta |>
+  select(.id, term, estimate) |>
+  pivot_wider(
+    names_from = term,
+    values_from = estimate
+  )
+
+# Beta ratio
+boot_beta =
+  boot_beta |>
+  mutate(beta_ratio = tmin / prcp)
+
+boot_beta
+```
+
+# Distribution plots
+```{r}
+boot_r2 |>
+  ggplot(aes(x = r.squared)) +
+  geom_density() +
+  labs(
+    title = "Bootstrap Distribution of R-squared",
+    x = "R-squared",
+    y = "Density"
+  ) +
+  theme_minimal()
+
+boot_beta |>
+  ggplot(aes(x = beta_ratio)) +
+  geom_density() +
+  labs(
+    title = "Bootstrap Distribution of Beta Ratio",
+    x = "Beta1 / Beta2",
+    y = "Density"
+  ) +
+  theme_minimal()
+
+# 95% CI
+r2_ci =
+  boot_r2 |>
+  summarize(
+    CI_lower = quantile(r.squared, 0.025),
+    CI_upper = quantile(r.squared, 0.975)
+  )
+
+beta_ci =
+  boot_beta |>
+  summarize(
+    CI_lower = quantile(beta_ratio, 0.025),
+    CI_upper = quantile(beta_ratio, 0.975)
+  )
+
+# Plots with CI
+boot_r2 |>
+  ggplot(aes(x = r.squared)) +
+  geom_density() +
+  geom_vline(xintercept = r2_ci$CI_lower, color = "violet") +
+  geom_vline(xintercept = r2_ci$CI_upper, color = "violet") +
+  labs(
+    title = "Bootstrap Distribution of R-squared",
+    x = "R-squared",
+    y = "Density"
+  ) +
+  theme_minimal()
+
+boot_beta |>
+  ggplot(aes(x = beta_ratio)) +
+  geom_density() +
+  geom_vline(xintercept = beta_ci$CI_lower, color = "violet") +
+  geom_vline(xintercept = beta_ci$CI_upper, color = "violet") +
+  labs(
+    title = "Bootstrap Distribution of Beta Ratio",
+    x = "Beta1 / Beta2",
+    y = "Density"
+  ) +
+  theme_minimal()
+```
+
+# Q3
+
+## Data Cleaning
+```{r}
+birthweight_df =
+  read_csv("data/birthweight.csv")
+
+# Data type conversion
+birthweight_df =
+  birthweight_df |>
+  mutate(
+    babysex = factor(babysex),
+    frace = factor(frace),
+    mrace = factor(mrace),
+    malform = factor(malform))
+
+# Check for missing values
+sum(is.na(birthweight_df))
+```
+
